@@ -59,7 +59,13 @@ function zonedTime(date, time, zone) {
 /* ---------- the star whose light is that old ---------- */
 function birthStar(p, now, taken) {
   const years = (now - p.at) / YEAR;
-  if (years < 4.2 || years > 128) return null;
+  if (years > 128) return null;
+  if (years < 4.5) { // too recent for any starlight: follow the light of that night outward instead
+    const s = STARS.find(x => x.name === 'Rigil Kentaurus') || STARS.find(x => x.ly && x.ly < 4.5);
+    const arrives = new Date(p.at + s.ly * YEAR);
+    if (arrives <= now) return null;
+    return { ...s, name: 'Alpha Centauri', future: true, arrivesText: arrives.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) };
+  }
   const m = horizon(p.at, p);
   let best = null, score = Infinity;
   for (const s of STARS) {
@@ -155,7 +161,7 @@ function disc(g, p, { cx = CX, cy = CY, r = R, offset = 0, lines = 1, names = 1,
   g.globalCompositeOperation = 'source-over';
   if (lines > 0) {
     const list = visibleLines(m);
-    g.lineCap = 'round'; g.strokeStyle = GOLD; g.lineWidth = 2.2 * scale + .3;
+    g.lineCap = 'round'; g.strokeStyle = GOLD; g.lineWidth = 3 * scale + .4;
     list.forEach((c, i) => {
       const k = clamp(lines * (list.length + 5) - i, 0, 6) / 6; if (!k) return;
       g.globalAlpha = alpha * (.62 + .38 * (1 - k)); g.beginPath();
@@ -267,17 +273,18 @@ function header(g, title, alpha) {
 }
 function years(g, p, k) {
   const now = new Date(show.now).getFullYear(), then = new Date(p.at).getFullYear();
+  if (show.now - p.at < 2 * YEAR) return text(g, new Date(lerp(show.now, p.at, ease(k))).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: p.zone }), CX, 1490, 130, { font: 'TNSerif', weight: 600 });
   text(g, String(Math.round(lerp(now, then, ease(k)))), CX, 1490, 190, { font: 'TNSerif', weight: 600 });
 }
 function facts(g, p, alpha) {
   const a = moonPhase(p.at), up = bodies(p.at, p, horizon(p.at, p)).filter(b => b.up && b.name !== 'Moon').map(b => b.name);
   text(g, fmtDate(p), CX, 1420, 66, { font: 'TNSerif', weight: 600, alpha });
-  text(g, fmtPlace(p), CX, 1486, 28, { colour: SOFT, space: 2, alpha });
+  text(g, fmtPlace(p), CX, 1486, 34, { colour: SOFT, space: 2, alpha });
   if (alpha <= 0) return;
   const line = `${phaseName(a)}, ${Math.round((1 - Math.cos(a * Math.PI / 180)) * 50)}% lit` + (up.length ? `   ·   ${up.join(', ')} up` : '');
-  g.save(); g.font = '400 28px TNSans, sans-serif'; g.letterSpacing = '0px'; const w = Math.min(g.measureText(line).width, 900);
-  g.globalAlpha = alpha; moonIcon(g, CX - w / 2 - 14, 1546, 18, a, p.lat); g.restore();
-  text(g, line, CX + 22, 1546, 28, { alpha, max: 900 });
+  g.save(); g.font = '400 36px TNSans, sans-serif'; g.letterSpacing = '0px'; const w = Math.min(g.measureText(line).width, 900);
+  g.globalAlpha = alpha; moonIcon(g, CX - w / 2 - 14, 1546, 21, a, p.lat); g.restore();
+  text(g, line, CX + 22, 1546, 36, { alpha, max: 900 });
   if (p.at > Date.UTC(2003, 6, 27) && p.at < Date.UTC(2003, 8, 27) && up.includes('Mars')) text(g, 'That summer Mars came closer than it had in nearly 60,000 years.', CX, 1592, 30, { font: 'TNSerif', italic: true, colour: '#ffab85', alpha, max: 900 });
 }
 function starCard(g, p, alpha, y = 1630) {
@@ -286,10 +293,15 @@ function starCard(g, p, alpha, y = 1630) {
   g.save(); g.globalAlpha = alpha; g.fillStyle = '#e9c58314'; g.strokeStyle = '#e9c58366'; g.lineWidth = 2; g.beginPath(); g.roundRect(70, y, 940, 210, 30); g.fill(); g.stroke(); g.restore();
   if (!s) return text(g, 'The closest stars are still on their way.', CX, y + 105, 46, { font: 'TNSerif', italic: true, alpha });
   text(g, `✦  ${s.name.toUpperCase()}  ·  ${s.ly} LIGHT-YEARS`, CX, y + 46, 28, { colour: GOLD, space: 3, alpha, max: 880 });
+  if (s.future) {
+    text(g, 'The light from that night is still travelling.', CX, y + 108, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
+    text(g, `It reaches this star in ${s.arrivesText}.`, CX, y + 162, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
+  } else {
   text(g, `The light you see from it tonight left in ${s.leftText},`, CX, y + 108, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
   text(g, `${s.rel}.`, CX, y + 162, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
-  const note = !starSpot(p).up ? 'It was below your horizon that night.' : s.mag > 4.5 ? 'Faint: look for it from a dark place.' : '';
-  if (note) text(g, note, CX, y + 236, 24, { colour: SOFT, alpha });
+  }
+  const note = !starSpot(p).up ? 'It was below your horizon that night.' : !s.future && s.mag > 4.5 ? 'Faint: look for it from a dark place.' : '';
+  if (note) text(g, note, CX, y + 240, 30, { colour: SOFT, alpha });
 }
 function single(g, t, now) {
   const p = show.people[0], back = ease(span(t, 2, 7)), zoomIn = p.star ? ease(span(t, 11.6, 12.8)) * (1 - ease(span(t, 14.8, 16.2))) : 0;
@@ -307,7 +319,7 @@ function single(g, t, now) {
   const hook = 1 - span(t, 2, 2.6);
   if (hook) {
     g.save(); g.globalAlpha = hook * .72; g.fillStyle = '#04050f'; g.fillRect(0, 0, W, H); g.restore();
-    const lines = p.star ? ['Somewhere up there,', `light that left in ${p.star.leftText.split(' ')[1]}`, 'is landing tonight.'] : ['Let’s go back to', 'that night.'];
+    const lines = !p.star ? ['Let’s go back to', 'that night.'] : p.star.future ? ['The light from', 'that night is still', 'travelling.'] : ['Somewhere up there,', `light that left in ${p.star.leftText.split(' ')[1]}`, 'is landing tonight.'];
     lines.forEach((l, i) => text(g, l, CX, 780 + i * 112, 92, { font: 'TNSerif', italic: true, alpha: hook * span(t, .1 + i * .35, .6 + i * .35) }));
   }
   header(g, show.title, span(t, 2.2, 3));
@@ -333,7 +345,7 @@ function couple(g, t, now) {
   if (t >= 6.4 && t < 13) { const q = t < 9.4 ? a : b; facts(g, q, t < 9.4 ? 1 - span(t, 8.8, 9.3) : span(t, 9.8, 10.4) * (1 - span(t, 12.6, 13))); }
   if (t >= 13) {
     const link = ease(span(t, 16, 17.4)), spots = [a, b].map(q => q.star && flat(q.star));
-    if (spots[0] && spots[1] && link) {
+    if (spots[0] && spots[1] && a.star.name !== b.star.name && link) {
       g.save(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.shadowColor = ROSE; g.shadowBlur = 24; g.beginPath(); g.moveTo(spots[0].x, spots[0].y); g.lineTo(lerp(spots[0].x, spots[1].x, link), lerp(spots[0].y, spots[1].y, link)); g.stroke(); g.restore();
     }
     spots.forEach((s, i) => { if (s) marker(g, s.x, s.y, i ? ROSE : GOLD, now + i * 450, span(t, 15.6, 16.2)); });
@@ -346,7 +358,7 @@ function couple(g, t, now) {
       if (s) {
         text(g, `✦ ${s.name}`, x, 1620, 32, { ...o, colour });
         text(g, `${s.ly} light-years away`, x, 1664, 26, { ...o, colour: SOFT });
-        text(g, `light that left in ${s.leftText}`, x, 1710, 34, { ...o, font: 'TNSerif', italic: true });
+        text(g, s.future ? `our light arrives ${s.arrivesText}` : `light that left in ${s.leftText}`, x, 1710, 34, { ...o, font: 'TNSerif', italic: true });
       }
     });
     text(g, 'white stars: the ones you both had overhead', CX, 1810, 26, { colour: SOFT, alpha: al });
@@ -360,13 +372,15 @@ function render(g, t, now) {
 
 /* ---------- sound ---------- */
 let audio = null, muted = false, cue = 0;
+const LOUD = 3;
 const SCALE = [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25, 783.99, 880, 987.77, 1174.66];
 function initAudio() {
   if (audio) return audio.ac.resume();
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ac = new AC(), out = ac.createGain(), tap = ac.createMediaStreamDestination?.();
-  out.connect(ac.destination); if (tap) out.connect(tap);
-  out.gain.value = muted ? 0 : 1;
+  const squash = ac.createDynamicsCompressor();
+  out.connect(squash); squash.connect(ac.destination); if (tap) squash.connect(tap);
+  out.gain.value = muted ? 0 : LOUD;
   audio = { ac, out, tap };
 }
 function note(freq, gain = .12, long = 2.2, delay = 0) {
@@ -386,6 +400,7 @@ function score(s) {
   };
   const chord = (t, notes) => notes.forEach((f, i) => cues.push({ t: t + i * .09, f, g: .11, long: 4 }));
   chord(.15, [146.83, 220]);
+  for (let t = .2; t < DURATION(s) - 2; t += 3.2) [146.83, 220, 293.66].forEach(f => cues.push({ t, f, g: .045, long: 5 }));
   if (s.people.length > 1) { tune(s.people[0], 6, 8.5); tune(s.people[1], 10.6, 12.6); chord(13, [196, 246.94, 293.66]); chord(16.1, [293.66, 369.99, 440, 587.33, 880]); }
   else { tune(s.people[0], 7, 11.4); chord(2.1, [196, 293.66]); if (s.people[0].star) chord(11.9, [293.66, 369.99, 440, 587.33, 880]); }
   return cues.sort((x, y) => x.t - y.t);
@@ -455,11 +470,11 @@ form.addEventListener('submit', async e => {
   let people;
   try { people = [read($('#a'), 'a'), ...($('#b').hidden ? [] : [read($('#b'), 'the second')])]; }
   catch (err) { if (!Array.isArray(err)) { console.error(err); $('#err').textContent = 'Something went wrong. Check the date and city.'; return; } $('#err').textContent = err[1]; err[0].focus(); return; }
-  people.forEach((p, i) => { p.star = birthStar(p, Date.now(), i ? people[0].star?.name : null); });
+  people.forEach((p, i) => { p.star = birthStar(p, Date.now(), i && !people[0].star?.future ? people[0].star?.name : null); });
   initAudio();
   await Promise.all([document.fonts.load('italic 60px TNSerif'), document.fonts.load('600 60px TNSerif'), document.fonts.load('30px TNSans')]).catch(() => {});
   const line = form.querySelector('[name=line]').value.trim(), [a, b] = people;
-  const title = line || (b ? (a.who && b.who ? `${a.who} & ${b.who}` : 'Two skies, one') : a.who ? `The night ${a.who} arrived` : 'The night you arrived');
+  const title = line || (b ? (a.who && b.who ? `${a.who} & ${b.who}` : 'Two skies, one') : a.who ? `${a.who}’s night` : 'The sky that night');
   show = { people, title, now: Date.now() };
   show.cues = score(show);
   document.body.classList.remove('form'); $('#panel').hidden = true; $('#bar').hidden = false; $('#share').hidden = true;
@@ -467,7 +482,7 @@ form.addEventListener('submit', async e => {
 });
 $('#edit').addEventListener('click', () => { if (rec) return; show = null; document.body.classList.add('form'); $('#panel').hidden = false; $('#bar').hidden = true; say(''); });
 $('#replay').addEventListener('click', () => { if (!rec) { initAudio(); play(); } });
-$('#sound').addEventListener('click', e => { muted = !muted; e.target.setAttribute('aria-pressed', String(!muted)); if (audio) audio.out.gain.value = muted ? 0 : 1; });
+$('#sound').addEventListener('click', e => { muted = !muted; e.target.setAttribute('aria-pressed', String(!muted)); if (audio) audio.out.gain.value = muted ? 0 : LOUD; });
 
 /* ---------- save and share ---------- */
 let rec = null, lastFile = null;

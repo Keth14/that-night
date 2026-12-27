@@ -6,6 +6,7 @@ The real sky over any city on any night, played as a short film and saved as a r
 
 - **Time rewind** from today back to your date, with the Moon and planets in their calculated places.
 - **Your star:** a star about as many light-years away as the years since that night, so the light arriving now left around then.
+- **Recent dates:** if the night is too recent for any starlight, it shows when the light of that night reaches Alpha Centauri.
 - **Two skies:** add a second date and both merge into one map, with a line between your two stars.
 - **Your night has a tune:** one chime for each constellation overhead.
 - **Reel and poster:** 9:16 video (up to about 20 seconds) and a 2160 × 3840 image.
