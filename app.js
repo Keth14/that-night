@@ -33,20 +33,7 @@ function project(m, v) {
   const h = Math.hypot(x, y) || 1, r = Math.acos(clamp(z, -1, 1)) / (Math.PI / 2);
   return { u: y / h * r, w: -x / h * r, up: z > 0, alt: Math.asin(clamp(z, -1, 1)) * 180 / Math.PI };
 }
-const PLANETS = [['Mercury', '#d9c7b0', 6], ['Venus', '#fff6cf', 11], ['Mars', '#ff8a5c', 9], ['Jupiter', '#ffe0b0', 10], ['Saturn', '#f3d98b', 8]];
-function bodies(time, p, m) { // time = the date whose Moon and planets are wanted; m = how the sky is turned
-  const t = Astronomy.MakeTime(new Date(time)), o = new Astronomy.Observer(p.lat, p.lon, 0);
-  return [...PLANETS, ['Moon', '#fdfaf0', 24]].map(([name, c, r]) => {
-    const e = Astronomy.Equator(name, t, o, false, true);
-    return { name, c, r: name === 'Moon' ? r : clamp(8 - Astronomy.Illumination(name, t).mag * 2.6, 5, 16), ...project(m, vec(e.ra * 15, e.dec)) };
-  });
-}
 const moonPhase = time => Astronomy.MoonPhase(Astronomy.MakeTime(new Date(time)));
-const phaseName = a => {
-  const q = Math.round(a / 90);
-  if (Math.abs(a - q * 90) < 7) return ['New moon', 'First quarter', 'Full moon', 'Last quarter'][q % 4];
-  return ['Waxing crescent', 'Waxing gibbous', 'Waning gibbous', 'Waning crescent'][Math.floor(a / 90)];
-};
 // wall-clock time in a city's time zone -> real instant
 function zonedTime(date, time, zone) {
   const [y, mo, d] = date.split('-').map(Number), [h, mi] = time.split(':').map(Number);
@@ -70,7 +57,7 @@ function birthStar(p, now, taken) {
   let best = null, score = Infinity;
   for (const s of STARS) {
     if (!s.ly || s.name === taken) continue;
-    const k = Math.abs(s.ly - years) + Math.max(0, s.mag - 2) * .06 + (/^(HIP|\d)/.test(s.name) ? .12 : 0) + (project(m, s.v).up ? 0 : .15);
+    const k = Math.abs(s.ly - years) + Math.max(0, s.mag - 2) * .06 + (/^HIP/.test(s.name) ? .6 : /^\d/.test(s.name) ? .12 : 0) + (project(m, s.v).up ? 0 : .15);
     if (k < score) { score = k; best = s; }
   }
   if (Math.abs(best.ly - years) > 4) return null;
@@ -79,294 +66,225 @@ function birthStar(p, now, taken) {
   return { ...best, leftText: new Date(left).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), rel: n < 2 ? 'the very month of that night' : `${howLong} ${months < 0 ? 'before' : 'after'} that night` };
 }
 
-/* ---------- drawing ---------- */
-function text(g, s, x, y, size, { font = 'TNSans', colour = INK, italic = false, weight = 400, space = 0, alpha = 1, max = 960, align = 'center' } = {}) {
-  if (alpha <= 0) return;
-  g.save(); g.globalAlpha *= alpha; g.fillStyle = colour; g.textAlign = align; g.textBaseline = 'middle';
+/* ---------- drawing: one thing at a time ---------- */
+function text(g, s, x, y, size, { font = 'TNSerif', colour = INK, italic = true, weight = 400, space = 0, alpha = 1, max = 940 } = {}) {
+  if (alpha <= 0 || !s) return;
+  g.save(); g.globalAlpha *= alpha; g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle';
   const set = z => { g.font = `${italic ? 'italic ' : ''}${weight} ${z}px ${font}, Georgia, serif`; g.letterSpacing = space + 'px'; };
   set(size);
   const w = g.measureText(s).width; if (w > max) set(size * max / w);
-  g.shadowColor = '#000b'; g.shadowBlur = 14; g.fillText(s, x, y); g.restore();
+  g.shadowColor = '#000'; g.shadowBlur = 24; g.fillText(s, x, y); g.restore();
 }
-function backdrop(g, now) {
-  const rg = g.createRadialGradient(CX, CY, 100, CX, CY, 1300);
-  rg.addColorStop(0, '#111a45'); rg.addColorStop(.55, '#090c24'); rg.addColorStop(1, '#04050f');
-  g.fillStyle = rg; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#dfe4ff';
-  for (let i = 0; i < 190; i++) { g.globalAlpha = .16 + .16 * Math.sin(now / 900 + i * 2.1); const s = i % 11 ? 2 : 4; g.fillRect((i * 463.7) % W, (i * 977.3) % H, s, s); }
-  g.globalAlpha = 1;
-}
-function star(g, x, y, s, now, colour, alpha = 1) {
-  const tw = .85 + .15 * Math.sin(now / 420 + s.tw);
-  g.globalAlpha = alpha * tw; g.fillStyle = colour || s.c;
-  if (s.r < 2.6) g.fillRect(x - s.r / 2 - .5, y - s.r / 2 - .5, s.r + 1, s.r + 1);
-  else {
-    if (s.mag < 2.2) g.drawImage(glow(colour || s.c), x - s.r * 4, y - s.r * 4, s.r * 8, s.r * 8);
-    g.beginPath(); g.arc(x, y, s.r * .72, 0, TAU); g.fill();
-  }
-}
-function rim(g, cx, cy, r, colour, labels) {
-  g.strokeStyle = colour; g.globalAlpha = .9; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.stroke();
-  g.globalAlpha = .35; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, r + 16, 0, TAU); g.stroke();
-  g.globalAlpha = .5;
-  for (let i = 0; i < 120; i++) { const a = i / 120 * TAU, l = i % 10 ? 6 : 14; g.beginPath(); g.moveTo(cx + Math.cos(a) * (r + 16), cy + Math.sin(a) * (r + 16)); g.lineTo(cx + Math.cos(a) * (r + 16 - l), cy + Math.sin(a) * (r + 16 - l)); g.stroke(); }
-  g.globalAlpha = 1;
-  if (labels) [['N', 0, -1], ['E', -1, 0], ['S', 0, 1], ['W', 1, 0]].forEach(([n, x, y]) => text(g, n, cx + x * (r + 42), cy + y * (r + 42), 26, { colour }));
-}
-// constellations that are up, in the order they light
-function visibleLines(m) {
-  return LINES.map(c => {
-    const segs = c.segs.map(s => s.map(q => project(m, q.v))).filter(s => s.every(q => q.alt > 1));
-    if (!segs.length) return null;
-    const all = segs.flat(), u = all.reduce((a, q) => a + q.u, 0) / all.length, w = all.reduce((a, q) => a + q.w, 0) / all.length;
-    return { name: c.name, segs, u, w, size: all.length, turn: (Math.atan2(u, -w) + TAU) % TAU };
-  }).filter(Boolean).sort((a, b) => a.turn - b.turn);
-}
-let hd = false; // the poster is drawn fresh at full resolution
-function paintSky(g, m, cx, cy, r, alpha, step) {
-  const rg = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-  rg.addColorStop(0, '#0b1438'); rg.addColorStop(1, '#141c4a');
-  g.fillStyle = rg; g.fillRect(cx - r, cy - r, r * 2, r * 2);
-  g.save(); g.globalCompositeOperation = 'lighter';
-  const haze = glow('#7385e0'), scale = r / R;
-  for (let i = 0; i < MILKY.length; i += step) {
-    const s = MILKY[i], q = project(m, s.v); if (!q.up) continue;
-    const z = (15 + s.lv * 3.5) * scale; g.globalAlpha = alpha * step * (.026 + s.lv * .006); g.drawImage(haze, cx + q.u * r - z, cy + q.w * r - z, z * 2, z * 2);
-  }
-  for (const s of STARS) { if (s.mag < 2.2) continue; const q = project(m, s.v); if (q.up) star(g, cx + q.u * r, cy + q.w * r, scale < .8 ? { ...s, r: s.r * .7 } : s, 0, null, alpha); }
-  g.restore();
-}
-const layers = new Map();
-function skyLayer(p, r) { // a sky that is standing still is painted once and reused
-  const key = `${p.at} ${p.lat} ${p.lon} ${r}`;
-  if (!layers.has(key)) {
-    if (layers.size > 4) layers.clear();
-    const c = make(r * 2, r * 2);
-    paintSky(c.getContext('2d'), horizon(p.at, p), r, r, r, 1, 1);
-    layers.set(key, c);
-  }
-  return layers.get(key);
-}
-function disc(g, p, { cx = CX, cy = CY, r = R, offset = 0, lines = 1, names = 1, alpha = 1, now = 0, planets = true, era } = {}) {
+const small = (g, s, x, y, size, o = {}) => text(g, s, x, y, size, { font: 'TNSans', italic: false, colour: SOFT, ...o });
+// soft darkness behind words so nothing runs through them
+function veil(g, y, h, alpha) {
   if (alpha <= 0) return;
-  const time = p.at + offset, m = horizon(time, p), X = q => cx + q.u * r, Y = q => cy + q.w * r;
-  g.save(); g.globalAlpha = alpha;
-  g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.clip();
-  if (offset === 0 && !hd) g.drawImage(skyLayer(p, r), cx - r, cy - r);
-  else paintSky(g, m, cx, cy, r, alpha, hd ? 1 : 2);
-  // the brightest stars stay live so they twinkle
-  g.globalCompositeOperation = 'lighter';
-  for (const s of STARS) { if (s.mag >= 2.2) break; const q = project(m, s.v); if (q.up) star(g, X(q), Y(q), r / R < .8 ? { ...s, r: s.r * .7 } : s, now, null, alpha); }
-  const scale = r / R;
-  g.globalCompositeOperation = 'source-over';
+  g.save(); g.globalAlpha = alpha; g.translate(CX, y); g.scale(1, h / 520);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 520);
+  gr.addColorStop(0, '#080c22'); gr.addColorStop(.55, '#080c22f2'); gr.addColorStop(1, '#080c2200');
+  g.fillStyle = gr; g.fillRect(-540, -520, 1080, 1040); g.restore();
+}
+// a line of words that fades in at a and out at b
+const beat = (t, a, b) => span(t, a, a + .6) * (1 - span(t, b - .5, b));
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+function spin(v, axis, a) { const c = Math.cos(a), s = Math.sin(a), k = cross(axis, v), d = dot(axis, v) * (1 - c); return v.map((x, i) => x * c + k[i] * s + axis[i] * d); }
+// A camera in the sky. k = 0 looks straight up; k = 1 has swung round to the target.
+function camera(p, { k = 0, target, roll = 0, zoom = 800, cx = CX, cy = 900 }) {
+  const m = horizon(p.at, p), zenith = [m[0][2], m[1][2], m[2][2]];
+  let dir = zenith, up = [m[0][0], m[1][0], m[2][0]], right = [m[0][1], m[1][1], m[2][1]];
+  if (target && k) {
+    const axis = unit(cross(zenith, target)), a = Math.acos(clamp(dot(zenith, target), -1, 1)) * k;
+    dir = spin(dir, axis, a); up = spin(up, axis, a); right = spin(right, axis, a);
+  }
+  up = spin(up, dir, roll); right = spin(right, dir, roll);
+  return { zenith, at(v) { const c = dot(v, dir); if (c < -.2) return null; const f = 2 * zoom / (1 + c); return { x: cx + dot(v, right) * f, y: cy - dot(v, up) * f }; } };
+}
+function night(g) {
+  const rg = g.createRadialGradient(CX, 700, 50, CX, 900, 1300);
+  rg.addColorStop(0, '#0d1538'); rg.addColorStop(.6, '#070a1d'); rg.addColorStop(1, '#030309');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+}
+function star(g, x, y, s, now, alpha) {
+  g.globalAlpha = alpha * (.8 + .2 * Math.sin(now / 420 + s.tw)); g.fillStyle = s.c;
+  if (s.mag < 2.4) g.drawImage(glow(s.c), x - s.r * 5, y - s.r * 5, s.r * 10, s.r * 10);
+  g.beginPath(); g.arc(x, y, s.r * .75, 0, TAU); g.fill();
+}
+// ground: how much of what is under the horizon shows. reveal: stars arrive outward from the middle.
+function sky(g, p, cam, { alpha = 1, ground = 0, reveal = 1, lines = 0, now = 0, moonlight = 1 }) {
+  if (alpha <= 0) return;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const haze = glow('#5566c8');
+  for (let i = 0; i < MILKY.length; i += 3) {
+    const s = MILKY[i], a = dot(s.v, cam.zenith) > 0 ? 1 : ground, q = a && cam.at(s.v);
+    if (!q || q.x < -80 || q.x > W + 80 || q.y < -80 || q.y > H + 80) continue;
+    g.globalAlpha = alpha * a * reveal * (.022 + s.lv * .006); g.drawImage(haze, q.x - 60, q.y - 60, 120, 120);
+  }
+  for (const s of STARS) {
+    if (s.mag > 5.6) break;
+    const a = dot(s.v, cam.zenith) > 0 ? 1 : ground, q = a && cam.at(s.v);
+    if (!q || q.x < -20 || q.x > W + 20 || q.y < -20 || q.y > H + 20) continue;
+    const seen = clamp(reveal * 1500 - Math.hypot(q.x - CX, q.y - 900));
+    const born = clamp((reveal * 1500 - Math.hypot(q.x - CX, q.y - 900)) / 160);
+    if (seen) star(g, q.x, q.y, { ...s, r: s.r * 1.15 }, now, alpha * a * born);
+  }
   if (lines > 0) {
-    const list = visibleLines(m);
-    g.lineCap = 'round'; g.strokeStyle = GOLD; g.lineWidth = 3 * scale + .4;
-    list.forEach((c, i) => {
-      const k = clamp(lines * (list.length + 5) - i, 0, 6) / 6; if (!k) return;
-      g.globalAlpha = alpha * (.62 + .38 * (1 - k)); g.beginPath();
-      for (const s of c.segs) {
-        const n = (s.length - 1) * k;
-        g.moveTo(X(s[0]), Y(s[0]));
-        for (let j = 1; j < s.length && j - 1 < n; j++) { const f = Math.min(1, n - j + 1); g.lineTo(lerp(X(s[j - 1]), X(s[j]), f), lerp(Y(s[j - 1]), Y(s[j]), f)); }
-      }
-      g.stroke();
-    });
-    if (names > 0) {
-      const used = [];
-      [...list].sort((a, b) => b.size - a.size).forEach(c => {
-        if (used.length >= 7 || Math.hypot(c.u, c.w) > .8 || used.some(o => Math.abs(o.u - c.u) < .34 && Math.abs(o.w - c.w) < .14)) return;
-        used.push(c); text(g, c.name.toUpperCase(), cx + c.u * r, cy + c.w * r, 19 * scale, { colour: '#d9d3f0', space: 3, alpha: alpha * names * .85 });
-      });
+    g.strokeStyle = GOLD; g.lineWidth = 2; g.lineCap = 'round'; g.globalAlpha = .42 * alpha * lines; g.beginPath();
+    for (const c of LINES) for (const seg of c.segs) {
+      if (!seg.every(q => dot(q.v, cam.zenith) > 0)) continue;
+      const pts = seg.map(q => cam.at(q.v)); if (pts.some(q => !q)) continue;
+      pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y));
     }
+    g.stroke();
   }
-  const placed = [];
-  if (planets) for (const b of bodies(era ?? time, p, m)) {
-    if (!b.up) continue;
-    const x = X(b), y = Y(b), z = b.r * scale;
-    g.globalAlpha = alpha; g.globalCompositeOperation = 'lighter'; g.drawImage(glow(b.c), x - z * 4, y - z * 4, z * 8, z * 8); g.globalCompositeOperation = 'source-over';
-    if (b.name === 'Moon') moonIcon(g, x, y, z, moonPhase(era ?? time), p.lat);
-    else { g.fillStyle = b.c; g.beginPath(); g.arc(x, y, z, 0, TAU); g.fill(); }
-    const pull = Math.min(1, r * .84 / (Math.hypot(x - cx, y - cy) || 1)), lx = cx + (x - cx) * pull;
-    let ly = y + z + 20 * scale;
-    while (placed.some(o => Math.abs(o.x - lx) < 110 * scale && Math.abs(o.y - ly) < 28 * scale)) ly -= 30 * scale + z * 2;
-    placed.push({ x: lx, y: ly });
-    text(g, b.name, lx, ly, 24 * scale, { colour: b.c, alpha });
-  }
+  const moon = Astronomy.Equator('Moon', Astronomy.MakeTime(new Date(p.at)), new Astronomy.Observer(p.lat, p.lon, 0), false, true), mv = vec(moon.ra * 15, moon.dec), q = dot(mv, cam.zenith) > 0 && cam.at(mv);
+  if (q && reveal > .6 && moonlight > 0) { g.globalAlpha = alpha * moonlight * .7; g.drawImage(glow('#fdf6dd'), q.x - 90, q.y - 90, 180, 180); g.globalCompositeOperation = 'source-over'; g.globalAlpha = alpha * moonlight; moonIcon(g, q.x, q.y, 24, moonPhase(p.at), p.lat); }
   g.restore();
-  g.save(); g.globalAlpha = alpha; rim(g, cx, cy, r, GOLD, scale > .8); g.restore();
 }
 function moonIcon(g, x, y, r, angle, lat) {
   g.save(); g.translate(x, y); if (lat < 0) g.scale(-1, 1);
-  g.fillStyle = '#2a2d4a'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
-  const a = angle * Math.PI / 180, waxing = angle < 180;
-  if (!waxing) g.scale(-1, 1);
-  const k = Math.cos(a); // terminator half-width
-  g.fillStyle = '#fdf8e6'; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
-  g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
-  g.fill(); g.restore();
+  g.fillStyle = '#1d2140'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  if (angle >= 180) g.scale(-1, 1);
+  const k = Math.cos(angle * Math.PI / 180);
+  g.fillStyle = '#fdf8e6'; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0); g.fill(); g.restore();
 }
-// where the chosen star sits on a disc (on the rim, in its direction, if it was below the horizon)
-function starSpot(p) {
-  const q = project(horizon(p.at, p), p.star.v), d = Math.hypot(q.u, q.w) || 1, r = q.up ? d : 1;
-  return { x: CX + q.u / d * r * R, y: CY + q.w / d * r * R, up: q.up };
-}
-function marker(g, x, y, colour, now, alpha = 1) {
-  g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = 'lighter';
-  g.drawImage(glow(colour), x - 55, y - 55, 110, 110);
-  g.strokeStyle = colour; g.lineWidth = 3;
-  const pulse = (now / 900) % 1;
-  g.beginPath(); g.arc(x, y, 24, 0, TAU); g.stroke();
-  g.globalAlpha = alpha * (1 - pulse); g.beginPath(); g.arc(x, y, 24 + pulse * 46, 0, TAU); g.stroke();
-  g.globalAlpha = alpha; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill();
-  g.restore();
-}
-
-/* ---------- both skies on one map ---------- */
-// whole celestial sphere seen from above the north pole
-const flat = s => { const r = (90 - s.dec) / 180 * R, a = s.ra * Math.PI / 180; return { x: CX + r * Math.sin(a), y: CY + r * Math.cos(a) }; };
-let sharedCache = null;
-function sharedSets(show) {
-  if (sharedCache?.show === show) return sharedCache;
-  const [a, b] = show.people.map(p => { const m = horizon(p.at, p); return { m, seen: s => project(m, s.v) }; });
-  const items = STARS.filter(s => s.mag < 5.4).map(s => ({ s, a: a.seen(s), b: b.seen(s), end: flat(s) })).filter(i => i.a.up || i.b.up);
-  return sharedCache = { show, items, ma: a.m, mb: b.m };
-}
-function shared(g, show, k, now) {
-  if (k === 1 && !hd) {
-    const c = show.merged ||= (() => { const m = make(W, H); hd = true; shared(m.getContext('2d'), show, 1, 0); hd = false; return m; })();
-    return g.drawImage(c, 0, 0);
-  }
-  const { items, ma, mb } = sharedSets(show), ax = lerp(285, CX, k), bx = lerp(795, CX, k), sr = 240;
-  g.save();
-  g.globalAlpha = k; const rg = g.createRadialGradient(CX, CY, 0, CX, CY, R); rg.addColorStop(0, '#0b1438'); rg.addColorStop(1, '#141c4a');
-  g.fillStyle = rg; g.beginPath(); g.arc(CX, CY, R, 0, TAU); g.fill();
-  g.globalCompositeOperation = 'lighter';
-  for (const s of MILKY) { const q = flat(s), z = 14 + s.lv * 4; if (Math.hypot(q.x - CX, q.y - CY) > R - z) continue; g.globalAlpha = k * (.028 + s.lv * .006); g.drawImage(glow('#7385e0'), q.x - z, q.y - z, z * 2, z * 2); }
-  g.strokeStyle = GOLD; g.lineWidth = 1.6; g.globalCompositeOperation = 'source-over'; g.globalAlpha = .38 * span(k, .7, 1); g.beginPath();
-  for (const c of LINES) for (const s of c.segs) {
-    if (!(s.every(q => project(ma, q.v).up) || s.every(q => project(mb, q.v).up))) continue;
-    s.forEach((q, i) => { const e = flat(q); i ? g.lineTo(e.x, e.y) : g.moveTo(e.x, e.y); });
-  }
-  g.stroke();
-  g.globalCompositeOperation = 'lighter';
-  for (const { s, a, b, end } of items) {
-    const both = a.up && b.up;
-    for (const [q, cx, colour] of [[a, ax, GOLD], [b, bx, ROSE]]) {
-      if (!q.up) continue;
-      star(g, lerp(cx + q.u * sr, end.x, k), lerp(CY + q.w * sr, end.y, k), { ...s, r: s.r }, now, k > .5 && both ? '#ffffff' : colour);
-    }
+function beacon(g, x, y, colour, now, power = 1, size = 1) { // the chosen star
+  if (power <= 0) return;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const beat = 1 + .08 * Math.sin(now / 320), R1 = 190 * size * beat;
+  g.globalAlpha = power * .8; g.drawImage(glow(colour), x - R1, y - R1, R1 * 2, R1 * 2);
+  g.globalAlpha = power; g.drawImage(glow('#ffffff'), x - 55 * size, y - 55 * size, 110 * size, 110 * size);
+  for (const [dx, dy] of [[1, 0], [0, 1]]) { // diffraction spikes
+    const len = 170 * size * beat, grad = g.createLinearGradient(x - dx * len, y - dy * len, x + dx * len, y + dy * len);
+    grad.addColorStop(0, '#fff0'); grad.addColorStop(.5, '#fff'); grad.addColorStop(1, '#fff0');
+    g.strokeStyle = grad; g.lineWidth = 3; g.beginPath(); g.moveTo(x - dx * len, y - dy * len); g.lineTo(x + dx * len, y + dy * len); g.stroke();
   }
   g.restore();
-  g.save(); g.globalAlpha = 1 - span(k, 0, .4); rim(g, ax, CY, sr, GOLD); rim(g, bx, CY, sr, ROSE); g.restore();
-  g.save(); g.globalAlpha = span(k, .6, 1); rim(g, CX, CY, R, GOLD); g.restore();
+}
+// light on its way: a faint path, a bright tail and a head
+function journey(g, from, to, f, colour, alpha = 1) {
+  if (alpha <= 0) return { x: from.x, y: from.y };
+  const bend = (to.x - from.x) * .5, c = { x: from.x + bend * .1, y: lerp(from.y, to.y, .6) };
+  const at = u => ({ x: (1 - u) ** 2 * from.x + 2 * (1 - u) * u * c.x + u * u * to.x, y: (1 - u) ** 2 * from.y + 2 * (1 - u) * u * c.y + u * u * to.y });
+  const draw = (a, b, width, al) => { g.globalAlpha = al * alpha; g.lineWidth = width; g.beginPath(); for (let i = 0; i <= 40; i++) { const q = at(lerp(a, b, i / 40)); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); } g.stroke(); };
+  g.save(); g.strokeStyle = colour; g.lineCap = 'round';
+  g.setLineDash([2, 18]); draw(0, 1, 4, .45); g.setLineDash([]);
+  g.globalCompositeOperation = 'lighter';
+  draw(0, f, 3, .55); for (let i = 1; i <= 6; i++) draw(Math.max(0, f - i * .045), f, 13 - i * 1.6, .16);
+  const head = at(f);
+  g.globalAlpha = alpha; g.drawImage(glow(colour), head.x - 70, head.y - 70, 140, 140); g.drawImage(glow('#ffffff'), head.x - 28, head.y - 28, 56, 56);
+  g.restore();
+  return head;
+}
+function burst(g, x, y, k, colour) {
+  if (k <= 0 || k >= 1) return;
+  g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = colour;
+  for (let i = 0; i < 3; i++) { const u = clamp(k * 1.4 - i * .18); if (!u) continue; g.globalAlpha = (1 - u) * .8; g.lineWidth = 6 * (1 - u) + 1; g.beginPath(); g.arc(x, y, 20 + u * 320, 0, TAU); g.stroke(); }
+  g.restore();
+}
+function home(g, x, y, alpha, label) { // the viewer
+  if (alpha <= 0) return;
+  g.save(); g.globalAlpha = alpha; g.fillStyle = INK; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.globalAlpha = alpha * .5; g.beginPath(); g.arc(x, y, 26, 0, TAU); g.stroke(); g.restore();
+  small(g, label, x, y + 66, 40, { colour: INK, alpha, space: 6 });
 }
 
 /* ---------- the show ---------- */
 let show = null, started = 0, ambient = { lat: 20.3, lon: 85.8, at: Date.now() };
 const fmtDate = p => new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: p.zone });
-const fmtPlace = p => `${p.clock} · ${p.city}, ${p.cc} · ${Math.abs(p.lat).toFixed(1)}°${p.lat < 0 ? 'S' : 'N'} ${Math.abs(p.lon).toFixed(1)}°${p.lon < 0 ? 'W' : 'E'}`;
-const DURATION = s => s.people.length > 1 ? 19 : 17;
-function header(g, title, alpha) {
-  text(g, 'THAT NIGHT', CX, 130, 30, { colour: GOLD, space: 12, alpha });
-  text(g, title, CX, 235, 88, { font: 'TNSerif', italic: true, alpha });
-}
-function years(g, p, k) {
-  const now = new Date(show.now).getFullYear(), then = new Date(p.at).getFullYear();
-  if (show.now - p.at < 2 * YEAR) return text(g, new Date(lerp(show.now, p.at, ease(k))).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: p.zone }), CX, 1490, 130, { font: 'TNSerif', weight: 600 });
-  text(g, String(Math.round(lerp(now, then, ease(k)))), CX, 1490, 190, { font: 'TNSerif', weight: 600 });
-}
-function facts(g, p, alpha) {
-  const a = moonPhase(p.at), up = bodies(p.at, p, horizon(p.at, p)).filter(b => b.up && b.name !== 'Moon').map(b => b.name);
-  text(g, fmtDate(p), CX, 1420, 66, { font: 'TNSerif', weight: 600, alpha });
-  text(g, fmtPlace(p), CX, 1486, 34, { colour: SOFT, space: 2, alpha });
-  if (alpha <= 0) return;
-  const line = `${phaseName(a)}, ${Math.round((1 - Math.cos(a * Math.PI / 180)) * 50)}% lit` + (up.length ? `   ·   ${up.join(', ')} up` : '');
-  g.save(); g.font = '400 36px TNSans, sans-serif'; g.letterSpacing = '0px'; const w = Math.min(g.measureText(line).width, 900);
-  g.globalAlpha = alpha; moonIcon(g, CX - w / 2 - 14, 1546, 21, a, p.lat); g.restore();
-  text(g, line, CX + 22, 1546, 36, { alpha, max: 900 });
-  if (p.at > Date.UTC(2003, 6, 27) && p.at < Date.UTC(2003, 8, 27) && up.includes('Mars')) text(g, 'That summer Mars came closer than it had in nearly 60,000 years.', CX, 1592, 30, { font: 'TNSerif', italic: true, colour: '#ffab85', alpha, max: 900 });
-}
-function starCard(g, p, alpha, y = 1630) {
-  if (alpha <= 0) return;
-  const s = p.star;
-  g.save(); g.globalAlpha = alpha; g.fillStyle = '#e9c58314'; g.strokeStyle = '#e9c58366'; g.lineWidth = 2; g.beginPath(); g.roundRect(70, y, 940, 210, 30); g.fill(); g.stroke(); g.restore();
-  if (!s) return text(g, 'The closest stars are still on their way.', CX, y + 105, 46, { font: 'TNSerif', italic: true, alpha });
-  text(g, `✦  ${s.name.toUpperCase()}  ·  ${s.ly} LIGHT-YEARS`, CX, y + 46, 28, { colour: GOLD, space: 3, alpha, max: 880 });
-  if (s.future) {
-    text(g, 'The light from that night is still travelling.', CX, y + 108, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
-    text(g, `It reaches this star in ${s.arrivesText}.`, CX, y + 162, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
-  } else {
-  text(g, `The light you see from it tonight left in ${s.leftText},`, CX, y + 108, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
-  text(g, `${s.rel}.`, CX, y + 162, 44, { font: 'TNSerif', italic: true, alpha, max: 880 });
-  }
-  const note = !starSpot(p).up ? 'It was below your horizon that night.' : !s.future && s.mag > 4.5 ? 'Faint: look for it from a dark place.' : '';
-  if (note) text(g, note, CX, y + 240, 30, { colour: SOFT, alpha });
-}
+const DURATION = () => 19;
+const STAR = { x: CX, y: 560 }, YOU = { x: CX, y: 1600 };
+function sinceWords(s) { return s.rel === 'the very month of that night' ? 'It left that very month.' : `It left ${s.rel}.`; }
 function single(g, t, now) {
-  const p = show.people[0], back = ease(span(t, 2, 7)), zoomIn = p.star ? ease(span(t, 11.6, 12.8)) * (1 - ease(span(t, 14.8, 16.2))) : 0;
-  const offset = -(1 - back) * 3 * DAY, spot = p.star && starSpot(p);
-  g.save();
-  if (zoomIn) { const z = 1 + (spot.up ? 1.3 : .55) * zoomIn; g.translate(lerp(0, CX - spot.x, zoomIn) + spot.x, lerp(0, CY - spot.y, zoomIn) + spot.y); g.scale(z, z); g.translate(-spot.x, -spot.y); }
-  disc(g, p, { offset, era: back < 1 ? lerp(show.now, p.at, back) : undefined, lines: span(t, 7, 11.4), names: span(t, 9.5, 11) * (1 - zoomIn), now });
-  if (p.star && t > 11.6) marker(g, spot.x, spot.y, GOLD, now, span(t, 11.6, 12.2));
-  g.restore();
-  if (zoomIn) { // keep words readable over the zoomed sky
-    g.save(); g.globalAlpha = zoomIn; const top = g.createLinearGradient(0, 0, 0, 460); top.addColorStop(.55, '#05061a'); top.addColorStop(1, '#05061a00'); g.fillStyle = top; g.fillRect(0, 0, W, 460);
-    const bot = g.createLinearGradient(0, 1220, 0, 1500); bot.addColorStop(0, '#05061a00'); bot.addColorStop(.5, '#05061a'); g.fillStyle = bot; g.fillRect(0, 1220, W, 700); g.restore();
+  const p = show.people[0], s = p.star, swing = s ? ease(span(t, 6.2, 9.4)) : 0;
+  const cam = camera(p, { k: swing, target: s?.v, roll: (t - 9) * .012 * (1 - swing * .7), zoom: lerp(800, 960, swing), cy: lerp(900, STAR.y, swing) });
+  const dim = 1 - .68 * span(t, 8, 10);
+  night(g);
+  sky(g, p, cam, { alpha: dim, ground: s ? swing : 0, reveal: span(t, .1, 2.8), lines: .7 * span(t, 3.6, 5) * (1 - span(t, 6.2, 7.2)), moonlight: 1 - span(t, 6, 7), now });
+  const shade = (y0, y1, a) => { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, '#03030900'); gr.addColorStop(1, `rgba(3,3,9,${a})`); g.fillStyle = gr; g.fillRect(0, y0, W, H - y0); };
+  shade(1150, 1750, .75);
+  text(g, fmtDate(p), CX, 1480, 108, { italic: false, weight: 600, alpha: beat(t, .5, 6.4) });
+  small(g, p.city, CX, 1570, 48, { alpha: beat(t, 1.1, 6.4) });
+  text(g, 'This was your sky.', CX, 1700, 72, { alpha: beat(t, 3, 6.4) });
+  if (!s) { // nothing to follow (very old date): end on the sky itself
+    text(g, show.title, CX, 1480, 100, { alpha: span(t, 7, 8) });
+    return small(g, `${fmtDate(p)} · ${p.city}`, CX, 1590, 46, { alpha: span(t, 7.5, 8.5) });
   }
-  // opening hook
-  const hook = 1 - span(t, 2, 2.6);
-  if (hook) {
-    g.save(); g.globalAlpha = hook * .72; g.fillStyle = '#04050f'; g.fillRect(0, 0, W, H); g.restore();
-    const lines = !p.star ? ['Let’s go back to', 'that night.'] : p.star.future ? ['The light from', 'that night is still', 'travelling.'] : ['Somewhere up there,', `light that left in ${p.star.leftText.split(' ')[1]}`, 'is landing tonight.'];
-    lines.forEach((l, i) => text(g, l, CX, 780 + i * 112, 92, { font: 'TNSerif', italic: true, alpha: hook * span(t, .1 + i * .35, .6 + i * .35) }));
+  const spot = cam.at(s.v);
+  if (t < 11) { text(g, 'One star is yours.', CX, 1480, 96, { alpha: beat(t, 6.6, 9.6) }); }
+  const lit = span(t, 8.2, 9.4);
+  const sinceNight = (show.now - p.at) / YEAR, part = s.future ? clamp(sinceNight / s.ly) : 1;
+  const go = ease(span(t, 10.2, 15.6)) * part, arrived = s.future ? 0 : span(t, 15.6, 17);
+  const show2 = span(t, 9.6, 10.4);
+  if (spot) {
+    const starAt = swing < 1 ? spot : STAR;
+    beacon(g, starAt.x, starAt.y, s.future ? '#ffd58a' : s.c.length === 7 ? s.c : GOLD, now, lit, .9 + .1 * lit);
+    if (show2) {
+      if (s.future) journey(g, YOU, starAt, go, GOLD, show2); else journey(g, starAt, YOU, go, '#cfe0ff', show2);
+      home(g, YOU.x, YOU.y, show2, 'YOU');
+      burst(g, YOU.x, YOU.y, arrived, '#dbe8ff');
+      small(g, s.name.toUpperCase(), STAR.x, STAR.y - 230, 48, { colour: GOLD, space: 8, alpha: show2 });
+      small(g, `${s.ly} light-years away`, STAR.x, STAR.y - 160, 40, { alpha: show2, max: 920 });
+    }
   }
-  header(g, show.title, span(t, 2.2, 3));
-  if (t > 2.2 && t < 7.3) years(g, p, span(t, 2, 7));
-  const info = span(t, 7.3, 8) * (1 - zoomIn);
-  facts(g, p, info);
-  starCard(g, p, p.star ? span(t, 12, 12.8) : info);
+  // the counter is the light's journey
+  const run = ease(span(t, 10.2, 15.6)), counting = beat(t, 10, 16.4), ending = span(t, 16.4, 17.2);
+  veil(g, 1070, 300, Math.max(counting, ending));
+  if (s.future) { // too recent to count in years, so count the days
+    const days = Math.max(0, Math.floor((show.now - p.at) / DAY)), total = Math.round(s.ly * 365.25);
+    text(g, `Day ${Math.round(days * run).toLocaleString('en-GB')}`, CX, 1040, 180, { italic: false, weight: 600, alpha: counting });
+    small(g, `of ${total.toLocaleString('en-GB')}`, CX, 1180, 52, { alpha: counting });
+  } else {
+    const left = new Date(show.now - s.ly * YEAR).getFullYear();
+    text(g, String(Math.round(lerp(left, new Date(show.now).getFullYear(), run))), CX, 1070, 220, { italic: false, weight: 600, alpha: counting });
+  }
+  if (s.future) {
+    text(g, 'The light of that night', CX, 1760, 68, { alpha: beat(t, 10.4, 16.4) });
+    text(g, 'is still on its way.', CX, 1840, 68, { alpha: beat(t, 10.8, 16.4) });
+    const end = span(t, 16.4, 17.2);
+    text(g, 'It gets there in', CX, 1000, 76, { alpha: end });
+    text(g, s.arrivesText, CX, 1130, 132, { italic: false, weight: 600, colour: GOLD, alpha: end });
+    text(g, show.title, CX, 1790, 72, { alpha: end });
+  } else {
+    text(g, 'Its light left in ' + s.leftText + '.', CX, 1760, 68, { alpha: beat(t, 10.4, 13.6) });
+    text(g, sinceWords(s), CX, 1760, 68, { alpha: beat(t, 13.5, 16.4) });
+    const end = span(t, 16.4, 17.2);
+    text(g, 'Tonight,', CX, 990, 120, { alpha: end });
+    text(g, 'it reaches you.', CX, 1130, 120, { alpha: end });
+    text(g, show.title, CX, 1780, 72, { alpha: end, colour: GOLD });
+    small(g, `${fmtDate(p)} · ${p.city}`, CX, 1856, 40, { alpha: end });
+  }
 }
 function couple(g, t, now) {
-  const [a, b] = show.people, k = ease(span(t, 13, 16));
-  const hook = 1 - span(t, 1.8, 2.4);
-  if (t < 13) {
-    const swap = span(t, 9, 9.8), back = ease(span(t, 2, 6)), jump = ease(span(t, 8.6, 10.6));
-    if (swap < 1) disc(g, a, { offset: -(1 - back) * 3 * DAY + jump * DAY, era: back < 1 ? lerp(show.now, a.at, back) : undefined, lines: span(t, 6, 8.5) * (1 - span(t, 8.6, 9)), names: 1 - swap, alpha: 1 - swap, now });
-    if (swap > 0) disc(g, b, { offset: -(1 - jump) * DAY, era: jump < 1 ? lerp(a.at, b.at, jump) : undefined, lines: span(t, 10.6, 12.6), names: span(t, 12, 12.6), alpha: swap, now });
-  } else shared(g, show, k, now);
-  if (hook) {
-    g.save(); g.globalAlpha = hook * .72; g.fillStyle = '#04050f'; g.fillRect(0, 0, W, H); g.restore();
-    ['Two nights.', 'One sky.'].forEach((l, i) => text(g, l, CX, 830 + i * 120, 104, { font: 'TNSerif', italic: true, alpha: hook * span(t, .1 + i * .5, .6 + i * .5) }));
-  }
-  header(g, show.title, span(t, 2, 2.8));
-  if (t > 2 && t < 6.4) years(g, a, span(t, 2, 6));
-  if (t >= 6.4 && t < 13) { const q = t < 9.4 ? a : b; facts(g, q, t < 9.4 ? 1 - span(t, 8.8, 9.3) : span(t, 9.8, 10.4) * (1 - span(t, 12.6, 13))); }
-  if (t >= 13) {
-    const link = ease(span(t, 16, 17.4)), spots = [a, b].map(q => q.star && flat(q.star));
-    if (spots[0] && spots[1] && a.star.name !== b.star.name && link) {
-      g.save(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.shadowColor = ROSE; g.shadowBlur = 24; g.beginPath(); g.moveTo(spots[0].x, spots[0].y); g.lineTo(lerp(spots[0].x, spots[1].x, link), lerp(spots[0].y, spots[1].y, link)); g.stroke(); g.restore();
-    }
-    spots.forEach((s, i) => { if (s) marker(g, s.x, s.y, i ? ROSE : GOLD, now + i * 450, span(t, 15.6, 16.2)); });
-    const al = span(t, 15.8, 16.6);
-    [a, b].forEach((q, i) => {
-      const x = i ? 800 : 280, colour = i ? ROSE : GOLD, s = q.star, o = { alpha: al, max: 480 };
-      text(g, q.who || (i ? 'Second sky' : 'First sky'), x, 1420, 58, { ...o, font: 'TNSerif', italic: true, colour });
-      text(g, fmtDate(q), x, 1486, 34, o);
-      text(g, `${q.city}, ${q.cc}`, x, 1532, 26, { ...o, colour: SOFT });
-      if (s) {
-        text(g, `✦ ${s.name}`, x, 1620, 32, { ...o, colour });
-        text(g, `${s.ly} light-years away`, x, 1664, 26, { ...o, colour: SOFT });
-        text(g, s.future ? `our light arrives ${s.arrivesText}` : `light that left in ${s.leftText}`, x, 1710, 34, { ...o, font: 'TNSerif', italic: true });
-      }
-    });
-    text(g, 'white stars: the ones you both had overhead', CX, 1810, 26, { colour: SOFT, alpha: al });
-  }
+  const [a, b] = show.people, swap = span(t, 4.6, 5.8), dim = 1 - .7 * span(t, 8.4, 9.6);
+  night(g);
+  [[a, 1 - swap], [b, swap]].forEach(([p, al]) => sky(g, p, camera(p, { roll: (t - 6) * .012 }), { alpha: al * dim, reveal: p === a ? span(t, .1, 2.6) : 1, lines: .7 * span(t, 2.6, 3.6) * (1 - span(t, 8, 9)), moonlight: 1 - span(t, 8, 9), now }));
+  [[a, beat(t, .5, 5.2), GOLD], [b, beat(t, 5.3, 8.8), ROSE]].forEach(([p, al, colour]) => {
+    text(g, p.who || (p === a ? 'One night' : 'Another night'), CX, 1420, 96, { colour, alpha: al });
+    text(g, fmtDate(p), CX, 1540, 80, { italic: false, weight: 600, alpha: al });
+    small(g, p.city, CX, 1630, 46, { alpha: al });
+  });
+  const on = span(t, 9, 10), travel = ease(span(t, 10.4, 15.6)), end = span(t, 16, 17);
+  [[a, { x: 270, y: 470 }, GOLD, '#ffd58a'], [b, { x: 810, y: 470 }, ROSE, '#ff9fc0']].forEach(([p, at, colour, beam], i) => {
+    const s = p.star; if (!s || !on) return;
+    beacon(g, at.x, at.y, beam, now + i * 500, on, .75);
+    const part = s.future ? clamp((show.now - p.at) / YEAR / s.ly) : 1;
+    if (s.future) journey(g, YOU, at, travel * part, beam, on); else journey(g, at, YOU, travel, beam, on);
+    small(g, s.name.toUpperCase(), at.x, at.y - 200, 34, { colour, space: 3, alpha: on, max: 460 });
+    text(g, p.who || (i ? 'Theirs' : 'Yours'), at.x, at.y + 215, 66, { colour, alpha: on, max: 440 });
+    text(g, s.future ? `arrives ${s.arrivesText}` : `left in ${s.leftText}`, at.x, at.y + 290, 46, { alpha: on, max: 460 });
+  });
+  if (on) home(g, YOU.x, YOU.y, on, 'US');
+  if (!a.star?.future) burst(g, YOU.x, YOU.y, span(t, 15.6, 17.2), '#ffe3ee');
+  const future = a.star?.future && b.star?.future;
+  veil(g, 1000, 200, span(t, 11, 11.6));
+  text(g, future ? 'Our light is still travelling.' : 'Two lights, one meeting place.', CX, 1000, 76, { alpha: beat(t, 11, 16) });
+  text(g, future ? 'Still on its way.' : 'Tonight, both reach us.', CX, 1000, 96, { alpha: end });
+  text(g, show.title, CX, 1800, 84, { colour: GOLD, alpha: end });
 }
 function render(g, t, now) {
-  backdrop(g, now);
-  if (!show) return disc(g, ambient, { cy: 1500, r: 620, lines: 1, names: 0, now, planets: false });
+  if (!show) { night(g); return sky(g, ambient, camera(ambient, { roll: now / 90000 }), { now }); }
   (show.people.length > 1 ? couple : single)(g, t, now);
 }
 
@@ -392,17 +310,18 @@ function note(freq, gain = .12, long = 2.2, delay = 0) {
     o.connect(v).connect(out); o.start(at); o.stop(at + long);
   });
 }
-// every date has its own tune: one note per constellation, pitched by how high it stood
-function score(s) {
-  const cues = [], tune = (p, from, to) => {
-    const list = visibleLines(horizon(p.at, p));
-    list.forEach((c, i) => cues.push({ t: lerp(from, to, i / (list.length + 5)), f: SCALE[Math.round(clamp(1 - Math.hypot(c.u, c.w)) * (SCALE.length - 1))], g: .09 }));
-  };
-  const chord = (t, notes) => notes.forEach((f, i) => cues.push({ t: t + i * .09, f, g: .11, long: 4 }));
-  chord(.15, [146.83, 220]);
-  for (let t = .2; t < DURATION(s) - 2; t += 3.2) [146.83, 220, 293.66].forEach(f => cues.push({ t, f, g: .045, long: 5 }));
-  if (s.people.length > 1) { tune(s.people[0], 6, 8.5); tune(s.people[1], 10.6, 12.6); chord(13, [196, 246.94, 293.66]); chord(16.1, [293.66, 369.99, 440, 587.33, 880]); }
-  else { tune(s.people[0], 7, 11.4); chord(2.1, [196, 293.66]); if (s.people[0].star) chord(11.9, [293.66, 369.99, 440, 587.33, 880]); }
+// one rising note for every year the light has travelled
+function score(show) {
+  const cues = [], chord = (t, notes, g = .1, long = 4) => notes.forEach((f, i) => cues.push({ t: t + i * .09, f, g, long }));
+  for (let t = .2; t < DURATION() - 2; t += 3.2) chord(t, [146.83, 220], .05, 5);
+  [.8, 1.3, 1.9, 2.5].forEach((t, i) => cues.push({ t, f: SCALE[3 + i * 2], g: .07, long: 3 }));
+  const s = show.people[0].star;
+  chord(8.3, [293.66, 440, 587.33]);
+  if (s) {
+    const n = Math.round(clamp(s.future ? (show.now - show.people[0].at) / YEAR + 4 : s.ly, 6, 28));
+    for (let i = 0; i < n; i++) cues.push({ t: 10.3 + ease((i + .5) / n) * 5.2, f: SCALE[Math.floor(i / n * SCALE.length)], g: .07, long: 1.4 });
+  }
+  chord(15.7, [293.66, 369.99, 440, 587.33, 880], .13, 4);
   return cues.sort((x, y) => x.t - y.t);
 }
 
@@ -482,7 +401,6 @@ form.addEventListener('submit', async e => {
 });
 $('#edit').addEventListener('click', () => { if (rec) return; show = null; document.body.classList.add('form'); $('#panel').hidden = false; $('#bar').hidden = true; say(''); });
 $('#replay').addEventListener('click', () => { if (!rec) { initAudio(); play(); } });
-$('#sound').addEventListener('click', e => { muted = !muted; e.target.setAttribute('aria-pressed', String(!muted)); if (audio) audio.out.gain.value = muted ? 0 : LOUD; });
 
 /* ---------- save and share ---------- */
 let rec = null, lastFile = null;
@@ -515,7 +433,7 @@ $('#reel').addEventListener('click', () => {
 });
 $('#poster').addEventListener('click', () => {
   const big = make(W * 2, H * 2), g = big.getContext('2d'); g.scale(2, 2);
-  hd = true; try { render(g, DURATION(show), 0); } finally { hd = false; }
+  render(g, DURATION(show), 0);
   big.toBlob(b => { if (!b) return say('Could not make the poster on this device.'); keep(new File([b], 'that-night.png', { type: 'image/png' })); say('Poster saved.'); });
 });
 $('#share').addEventListener('click', () => navigator.share({ files: [lastFile] }).catch(() => {}));

@@ -6,12 +6,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>That Night · the sky on your date</title>
-<meta name="description" content="See the real sky over any city on any night, find the star whose light left around that date, and save it as a reel or a poster.">
+<meta name="description" content="See the real sky over any city on any night, follow the light of your star, and save it as a reel or a poster.">
 <meta property="og:title" content="That Night">
 <meta property="og:description" content="The real sky on the night that matters to you.">
 <meta name="theme-color" content="#060818">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body class="form">
 <canvas id="stage" width="1080" height="1920" role="img" aria-label="Star map"></canvas>
@@ -46,7 +46,6 @@
   <button id="replay">Replay</button>
   <button id="reel" class="main">Save reel</button>
   <button id="poster">Poster</button>
-  <button id="sound" aria-pressed="true">Sound</button>
   <button id="edit">Edit</button>
   <button id="share" hidden>Send it</button>
 </nav>
@@ -55,6 +54,6 @@
 <script src="vendor/astronomy.js"></script>
 <script src="sky-data.js"></script>
 <script src="cities.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
