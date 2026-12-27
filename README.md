@@ -1,18 +1,15 @@
 # That Night
 
-The real sky over any city on any night, played as a short film and saved as a reel or a poster.
+Stand under the real sky of any night, look around, and save it as a video.
 
 **Try it: https://keth14.github.io/that-night/**
 
-A short film with one thing on screen at a time:
+You are put on the shore of a still lake on that night, under the sky as it was over your city.
 
-1. Your date, and the real sky that was overhead.
-2. The view swings round to one star, about as many light-years away as the years since that night.
-3. Its light travels to you while the years count up, one rising note per year. It arrives tonight.
-
-- **Recent dates:** too new for starlight to have made the trip, so the light of that night sets off towards Alpha Centauri and you see when it gets there.
-- **Two dates:** two stars, two beams of light, one meeting place.
-- **Reel and poster:** 9:16 video (about 20 seconds) and a 2160 × 3840 image.
+- **A short film:** the camera looks up from the water, finds that night's Moon (correct phase and position), a planet, and a star whose light is only now reaching you.
+- **Look around yourself:** drag, or hold your phone up and turn (Tilt).
+- **Two of you:** add a second name and two figures stand on the shore.
+- **Video and photo:** save a 9:16 video (about 25 seconds) or a still.
 
 Everything runs in the browser. Nothing you type leaves the device.
 
@@ -22,7 +19,7 @@ Serve the folder with any static server, for example `python3 -m http.server`.
 
 ## How accurate is it?
 
-Positions use J2000 catalogue coordinates rotated to your date and place. Stars are drawn down to magnitude 5.6; city lights, clouds and atmospheric refraction are not modelled. Star distances carry the catalogue's measurement uncertainty, so "the month that light left" is approximate for that reason.
+Star, Moon and planet directions are calculated for your date, time and city. The landscape is imaginary, the Moon is drawn larger than life so you can see it, and the sky is shown as it would look without city lights or clouds. Star distances carry the catalogue's measurement uncertainty.
 
 ## Credits
 
