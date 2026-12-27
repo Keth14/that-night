@@ -1,7 +1,7 @@
 'use strict';
 // The place you stand: sky, Milky Way, Moon, stars, mountains, pines and a still lake.
 // Directions are horizon coordinates: x north, y west, z up.
-const Scene = (() => {
+const Scene = (() => { try {
   const cv = document.createElement('canvas'); cv.width = 720; cv.height = 1280;
   const gl = cv.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true });
   if (!gl) return null;
@@ -91,7 +91,8 @@ const Scene = (() => {
           float da=atan(sin(az-atan(-moon.y,moon.x)),cos(az-atan(-moon.y,moon.x)));
           float dh=asin(clamp(depth,0.0,1.0))-asin(clamp(moon.z,0.0,1.0));
           float ripples=noise(vec3(da*90.0,depth*260.0-time*1.6,time*0.7));
-          col+=vec3(0.95,0.92,0.84)*exp(-pow(da/0.028,2.0)-pow(dh/0.11,2.0))*smoothstep(0.42,0.75,ripples);
+          vec2 e=vec2(da/0.028,dh/0.11);
+          col+=vec3(0.95,0.92,0.84)*exp(-dot(e,e))*smoothstep(0.42,0.75,ripples);
         }
         float shore=0.43+0.035*noise(vec3(cos(az)*6.0,sin(az)*6.0,2.0))+0.012*noise(vec3(az*60.0,1.0,1.0));
         float alt=asin(clamp(d.z,-1.0,1.0));
@@ -178,4 +179,4 @@ const Scene = (() => {
     attrs.forEach(a => gl.disableVertexAttribArray(a));
   }
   return { canvas: cv, load, draw };
-})();
+} catch (err) { console.error(err); window.sceneError = String(err.message || err).slice(0, 160); return null; } })();

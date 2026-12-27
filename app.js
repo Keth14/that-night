@@ -352,11 +352,18 @@ function read() {
 }
 form.addEventListener('submit', async e => {
   e.preventDefault(); $('#err').textContent = '';
+  const btn = form.querySelector('.main'); btn.disabled = true; btn.textContent = 'Going there…';
+  try { await enter(); }
+  catch (err) { console.error(err); $('#err').textContent = `Could not open the sky: ${String(err.message || err).slice(0, 140)}`; }
+  finally { btn.disabled = false; btn.textContent = 'Take me there'; }
+});
+async function enter() {
   let p;
   try { p = read(); }
-  catch (err) { if (!Array.isArray(err)) { console.error(err); $('#err').textContent = 'Something went wrong. Check the date and city.'; return; } $('#err').textContent = err[1]; err[0].focus(); return; }
-  initAudio();
-  await Promise.all([document.fonts.load('italic 60px TNSerif'), document.fonts.load('600 60px TNSerif'), document.fonts.load('30px TNSans')]).catch(() => {});
+  catch (err) { if (!Array.isArray(err)) throw err; $('#err').textContent = err[1]; err[0].focus(); return; }
+  try { initAudio(); } catch (err) { console.warn(err); audio = null; } // sound is optional
+  // never let a slow font hold the door shut
+  await Promise.race([Promise.all(['italic 60px TNSerif', '600 60px TNSerif', '30px TNSans'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   p.star = birthStar(horizon(p.at, p), p.at, Date.now());
   const night = nightAt(p);
   const line = form.querySelector('[name=line]').value.trim();
@@ -366,7 +373,7 @@ form.addEventListener('submit', async e => {
   document.body.classList.remove('form'); $('#panel').hidden = true; $('#share').hidden = true;
   scrollTo(0, 0); play();
   if (still.matches) look();
-});
+}
 function mode() { // which buttons suit this moment
   $('#bar').hidden = !show;
   $('#tilt').hidden = !show || !free || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches;
@@ -411,7 +418,7 @@ $('#photo').addEventListener('click', () => {
 $('#share').addEventListener('click', () => navigator.share({ files: [lastFile] }).catch(() => {}));
 addEventListener('visibilitychange', () => { if (document.hidden && rec) { rec.cancelled = true; rec.stop(); } });
 
-if (!Scene) { form.querySelector('.main').disabled = true; $('#err').textContent = 'This browser cannot draw the night sky (no WebGL). Try Chrome or Safari.'; }
+if (!Scene) { form.querySelector('.main').disabled = true; $('#err').textContent = `This phone could not draw the sky. ${window.sceneError || 'WebGL is not available.'}`; }
 else { // behind the form: tonight, from your part of the world
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, z = CITIES.zones.indexOf(zone), c = CITIES.list.find(x => x[4] === z);
   const d = new Date(); d.setHours(22, 0, 0, 0);
