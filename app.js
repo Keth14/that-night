@@ -92,6 +92,38 @@ function onScreen(cam, d) {
   return { x: CX + dot(cam.rgt) / z * F, y: H / 2 - dot(cam.up) / z * F };
 }
 
+/* ---------- constellations ---------- */
+const LINES = SKY.lines.map(([name, segs]) => ({ name, segs: segs.map(s => s.map(([ra, dec]) => vec(ra, dec))) }));
+let showLines = false;
+function constellations(cam, m, labelFrom, labelTo) {
+  const seen = [];
+  ctx.save(); ctx.strokeStyle = '#a9c0ff'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.globalAlpha = .55;
+  ctx.beginPath();
+  for (const c of LINES) {
+    let x = 0, y = 0, n = 0;
+    for (const seg of c.segs) {
+      let prev = null;
+      for (const v of seg) {
+        const d = horizontal(m, v), at = d[2] > .06 ? onScreen(cam, d) : null; // hidden behind the far shore
+        if (at && prev) {
+          const dx = at.x - prev.x, dy = at.y - prev.y, len = Math.hypot(dx, dy) || 1, gap = Math.min(11, len / 3);
+          ctx.moveTo(prev.x + dx / len * gap, prev.y + dy / len * gap); ctx.lineTo(at.x - dx / len * gap, at.y - dy / len * gap); // leave the stars clear
+        }
+        if (at) { x += at.x; y += at.y; n++; }
+        prev = at;
+      }
+    }
+    if (n > 3) seen.push({ name: c.name, x: x / n, y: y / n, n });
+  }
+  ctx.stroke(); ctx.restore();
+  const used = [];
+  for (const c of seen.sort((a, b) => b.n - a.n)) {
+    if (used.length >= 6) break;
+    if (c.x < 230 || c.x > W - 230 || c.y < labelFrom || c.y > labelTo || used.some(u => Math.abs(u.x - c.x) < 280 && Math.abs(u.y - c.y) < 90)) continue;
+    used.push(c); text(c.name.toUpperCase(), c.y, 28, { font: 'TNSans', italic: false, x: c.x, colour: '#c3d2ff', alpha: .9, max: 270, space: 4 });
+  }
+}
+
 /* ---------- words and people ---------- */
 // your star is faint to the eye, so it is made to shine while we point at it
 function shine(at, alpha, now) {
@@ -196,6 +228,7 @@ function render(t, now) {
   const cam = free ? camera(free.az, free.alt, free.fov) : filmCamera(t), p = show.p, n = show.night;
   Scene.draw(cam, now / 1000);
   ctx.drawImage(Scene.canvas, 0, 0, W, H);
+  if (showLines) constellations(cam, n.m, free ? 160 : 860, free ? 1600 : 1380);
   people(cam, show.home);
   if (free) { // looking around on your own: name what is in view
     for (const b of n.planets) { const at = onScreen(cam, b.d); if (at) text(b.name, at.y - 52, 38, { font: 'TNSans', italic: false, x: at.x, colour: '#e8e4f5' }); }
@@ -375,11 +408,12 @@ async function enter() {
   if (still.matches) look();
 }
 function mode() { // which buttons suit this moment
-  $('#bar').hidden = !show;
+  $('#bar').hidden = !show; $('#lines').hidden = !show;
   $('#tilt').hidden = !show || !free || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches;
   $('#replay').textContent = free ? 'Replay' : 'Restart';
 }
-$('#edit').addEventListener('click', () => { if (rec) return; stopTilt(); show = null; free = null; document.body.classList.add('form'); $('#panel').hidden = false; $('#bar').hidden = true; say(''); });
+$('#lines').addEventListener('click', e => { showLines = !showLines; e.target.setAttribute('aria-pressed', String(showLines)); });
+$('#edit').addEventListener('click', () => { if (rec) return; stopTilt(); show = null; free = null; document.body.classList.add('form'); $('#panel').hidden = false; $('#bar').hidden = true; $('#lines').hidden = true; say(''); });
 $('#replay').addEventListener('click', () => { if (!rec) { initAudio(); play(); } });
 
 /* ---------- save and share ---------- */

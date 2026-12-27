@@ -8,6 +8,7 @@ You are put on the shore of a still lake on that night, under the sky as it was 
 
 - **A short film:** the camera looks up from the water, finds that night's Moon (correct phase and position), a planet, and a star whose light is only now reaching you.
 - **Look around yourself:** drag, or hold your phone up and turn (Tilt).
+- **Constellations:** switch them on to see the lines and names over the same sky; they are included in the video if left on.
 - **Two of you:** add a second name and two figures stand on the shore.
 - **Video and photo:** save a 9:16 video (about 25 seconds) or a still.
 

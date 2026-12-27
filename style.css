@@ -37,3 +37,5 @@ a{color:var(--soft);font-size:.85rem}
 #bar [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 #status{position:fixed;left:16px;right:16px;bottom:84px;text-align:center;font-size:.9rem;pointer-events:none;text-shadow:0 1px 6px #000;z-index:3}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#lines{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;z-index:2;font-size:.82rem;background:#0b0e24cc}
+#lines[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
