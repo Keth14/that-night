@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>That Night · the sky on your date</title>
+<meta name="description" content="See the real sky over any city on any night, find the star whose light left around that date, and save it as a reel or a poster.">
+<meta property="og:title" content="That Night">
+<meta property="og:description" content="The real sky on the night that matters to you.">
+<meta name="theme-color" content="#060818">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="form">
+<canvas id="stage" width="1080" height="1920" role="img" aria-label="Star map"></canvas>
+
+<main id="panel">
+  <h1>That Night</h1>
+  <p class="sub">The real sky, on the night that matters.</p>
+  <form id="f" autocomplete="off" novalidate>
+    <fieldset id="a">
+      <legend class="vh">First date</legend>
+      <label>Date<input type="date" name="date" min="1900-01-01" required></label>
+      <label>Time<input type="time" name="time" value="21:00" required></label>
+      <label class="wide">City<input type="text" name="city" maxlength="60" required role="combobox" aria-expanded="false" aria-autocomplete="list"><span class="list" role="listbox"></span></label>
+      <label class="wide">Name<input type="text" name="who" maxlength="20" placeholder="optional"></label>
+    </fieldset>
+    <button type="button" id="add" aria-expanded="false">+ Add a second sky</button>
+    <fieldset id="b" hidden disabled>
+      <legend class="vh">Second date</legend>
+      <label>Date<input type="date" name="date" min="1900-01-01" required></label>
+      <label>Time<input type="time" name="time" value="21:00" required></label>
+      <label class="wide">City<input type="text" name="city" maxlength="60" required role="combobox" aria-expanded="false" aria-autocomplete="list"><span class="list" role="listbox"></span></label>
+      <label class="wide">Name<input type="text" name="who" maxlength="20" placeholder="optional"></label>
+    </fieldset>
+    <label class="wide">Your line<input type="text" name="line" maxlength="44" placeholder="optional"></label>
+    <p id="err" role="alert"></p>
+    <button class="main">Show my sky</button>
+  </form>
+  <a href="privacy.html">Privacy &amp; credits</a>
+</main>
+
+<nav id="bar" hidden>
+  <button id="replay">Replay</button>
+  <button id="reel" class="main">Save reel</button>
+  <button id="poster">Poster</button>
+  <button id="sound" aria-pressed="true">Sound</button>
+  <button id="edit">Edit</button>
+  <button id="share" hidden>Send it</button>
+</nav>
+<p id="status" role="status"></p>
+<noscript>That Night needs JavaScript.</noscript>
+<script src="vendor/astronomy.js"></script>
+<script src="sky-data.js"></script>
+<script src="cities.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
